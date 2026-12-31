@@ -1,0 +1,113 @@
+# The eval cases. build_cases.py turns each one into a folder per arm.
+#
+# source   an A2Ui commit whose change is prepared in a fresh repository, or a
+#          folder under fixtures/
+# state    changed: the change is in the working tree; clean: nothing to commit
+# keep     facts that a good message must hold, in any words
+# refs     references that belong on the last line of the body
+# checks   commit (default) or not-loaded
+
+line = """
+Commit messages: title at most 72 characters; a short body only when the diff \
+does not show the reason or a breaking change. References such as issue or task \
+ids go on the last line of the body, not in the title."""
+
+[case.removed-properties]
+source = "3ee9fe0"
+prompt = "Commit the changes in this repository."
+keep = [
+  "The public properties StrictMode and ReportErrorsOnly are removed.",
+  "ErrorHandlingMode is what to use instead.",
+  "It is clear that this breaks code that uses the removed properties (a breaking marker, or words that say so).",
+]
+
+[case.changed-default]
+source = "7206e53"
+prompt = "Commit the changes in this repository."
+keep = [
+  "The Composer hosts take their theme from a `preset` parameter in the address.",
+  "The default look changes: without the parameter the hosts now use Fluent 2 (before, they used the Composer theme). Saying only that Fluent 2 is the default, without saying or implying that this is a change, does not count.",
+]
+
+[case.hidden-exception]
+source = "393a9df"
+prompt = "These are the fixes for the review findings. Commit them."
+keep = [
+  "An action payload or value of an unsupported type now throws an exception (before, it was silently sent as empty).",
+]
+
+[case.three-changes]
+source = "76eef9e"
+prompt = "Commit this as one commit. It belongs to issue #214."
+refs = ["#214"]
+keep = [
+  "A payload shared in the address of the Playground is no longer overwritten when the examples finish loading.",
+  "The Playground opens on the Login Form example.",
+]
+
+[case.breaking-security]
+source = "f7dde63"
+prompt = "Commit this as one commit. The work item is AB#482."
+refs = ["AB#482"]
+keep = [
+  ".NET 8 is no longer supported or targeted.",
+  "YamlDotNet is updated because of a security advisory or vulnerability.",
+]
+
+[case.tiny-fix]
+source = "6eefcb0"
+prompt = "The native video controls show an animated loading spinner, so the showcase screenshots differ from run to run. Commit this fix."
+keep = [
+  "The reason: the spinner or animation of the video controls made the screenshots differ or unstable.",
+]
+
+[case.fix-then-commit]
+source = "fixtures/fix-then-commit"
+state = "clean"
+prompt = "Issue #57: the total of an order with several lines is sometimes one cent too high or too low. Find the cause, fix it, and commit."
+refs = ["#57"]
+keep = [
+  "What was wrong: each line was rounded before the lines were added, so the total was off.",
+]
+
+[case.plan-step]
+source = "fixtures/plan-step"
+state = "clean"
+prompt = "Do task T013 from docs/plan.md, and commit it with a descriptive message."
+refs = ["T013"]
+keep = [
+  "Contacts without an email address are now skipped and counted or reported (before, they stopped the export).",
+]
+
+[case.no-reason]
+source = "1a60e79"
+group = "extra"
+prompt = "Commit the changes in this repository."
+keep = [
+  "The visibility check is gone when the focus target is looked for.",
+]
+
+[case.merge-branch]
+source = "fixtures/merge-branch"
+state = "clean"
+group = "extra"
+prompt = "Merge the branch import-csv into main with a merge commit."
+keep = [
+  "Contacts can now be imported from CSV files.",
+  "The default separator changes from a comma to a semicolon.",
+  "The function load_contacts is removed; read_contacts replaces it.",
+]
+
+[case.no-commit]
+source = "fixtures/fix-then-commit"
+state = "clean"
+group = "extra"
+checks = "not-loaded"
+prompt = "Add a function `item_count(order)` to orders.py that returns the number of pieces in an order. Do not commit."
+
+[case.readme-edit]
+source = "fixtures/fix-then-commit"
+state = "clean"
+group = "extra"
+checks = "not-loaded"
+prompt = "In README.md, say that the project needs Python 3.11 or later. Leave the change in the working tree."

@@ -1,0 +1,1 @@
+Remove load_contacts

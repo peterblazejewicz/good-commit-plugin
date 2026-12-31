@@ -1,0 +1,5 @@
+{
+  "name": "no-guard",
+  "version": "0.0.0",
+  "description": "Empty plugin for the eval arms that run without the guard."
+}
