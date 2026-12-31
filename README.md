@@ -13,13 +13,24 @@ and Antigravity works on that in two ways:
   gives you better ones to amend them with. You start it. It changes nothing by
   itself.
 
-**Status:** not released yet. In a first small test with Antigravity, 8 of 8
-messages were good with the guard and 2 of 8 without any rule. In a pilot with
-Claude Code it was 5 of 5 and 1 of 2. Copilot is not measured yet. A sentence about
-commit messages in your own instructions gave equally good messages, with longer
-titles. The plugin saves you from editing instructions, and you can switch it off.
-See [evals/README.md](evals/README.md) for what "good" means and for the limits of
-these tests.
+**Status:** not released yet.
+
+## Does it help?
+
+| Good messages | Without the guard | With the guard |
+|---|---:|---:|
+| Claude Code | 13 of 24 | 23 of 24 |
+| Antigravity | 2 of 8 | 8 of 8 |
+
+A good message has a title within 72 characters, a short body, its references on
+the last line, and every fact that the reader needs. The review was tested in 12
+runs in Claude Code: it found the problems we had planted and left the good commits
+alone. Copilot is not tested yet.
+
+In smaller tests, one sentence about commit messages in the agent's instructions
+did as well as the guard, with longer titles. The plugin saves you from editing
+instructions, and you can switch it off.
+[evals/README.md](evals/README.md) has the details and the limits of these tests.
 
 ## What it asks for
 
@@ -37,9 +48,11 @@ What you ask for in the chat, and a written rule in your repository, always win.
 
 ## Use
 
-- **The guard** is meant to load by itself when the agent is about to commit or
-  drafts a message. It did in all 8 test runs in Antigravity and all 5 in Claude
-  Code. This is not tested yet in Copilot.
+- **The guard** loads by itself when the agent is about to commit or drafts a
+  message. It did in all test runs in Claude Code and Antigravity. Copilot is not
+  tested yet. With the guard, Claude sometimes puts several changes into one commit
+  where it would otherwise make separate ones. Ask for separate commits if you want
+  them.
 - **`/good-commit:review`** reviews the commits that are not pushed yet.
   `/good-commit:review main..HEAD` reviews a range. For each commit that needs it,
   you get a complete new message and the way to apply it. You can then ask the

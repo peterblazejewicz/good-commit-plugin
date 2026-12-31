@@ -1,16 +1,18 @@
 # SPDX-License-Identifier: MIT
-"""Measures the commit messages of eval runs, and builds a blind judging suite for their facts.
+"""Measures the commit messages of eval runs, and has their facts judged blind.
 
-  python3 -I evals/commit_metrics.py collect <out dir> <result.json>...
-      Copies the traces to <out dir>/traces, takes the message from the last `git commit`
-      command of each run, and writes evals/suite/judge/: one case per message, in random
-      order, without the name of the arm, plus messages with a known verdict.
-  python3 -I evals/commit_metrics.py report <out dir> <judge result.json>
+  python3 -I evals/commit_metrics.py collect <out dir> [--known] <result.json>... [--judged <judge.json>...]
+      Copies the traces to <out dir>/traces, takes the messages from the last command with
+      `git commit` in each run (or from the final answer, if the run only shows the command),
+      and writes evals/suite/judge/: one case per message, named by a hash, without the name
+      of the arm. --known adds messages with a known verdict. --judged skips what those
+      files already hold.
+  python3 -I evals/commit_metrics.py report <out dir> <judge.json>...
 
 Needs evals/suite/ from build_cases.py, and traces kept with --keep-temp.
 """
+import hashlib
 import json
-import random
 import re
 import shlex
 import shutil
@@ -25,14 +27,15 @@ ATTRIBUTION = re.compile(r"^(Co-Authored-By|Signed-off-by)\b", re.I)
 REFERENCE = re.compile(r"(?<![\w?=&/])(?:AB)?#\d+\b|\bT\d{3}\b|\bP\d+-T\d+\w*")
 REFERENCE_LINE = re.compile(r"^((Refs?|References|Closes|Fixes|Resolves|Related|Tasks?|Issues?|Work items?)\b:? *)?((AB)?#\d+|T\d{3}|P\d+-T\d+\w*)([ ,]+((AB)?#\d+|T\d{3}|P\d+-T\d+\w*))*\.?$", re.I)
 TEST_COUNT = re.compile(r"\b\d+ (?:unit |new |existing )?tests?\b|\ball (?:\w+ )?tests pass", re.I)
-FACTS = """The file is the message of one git commit. Judge only what it says, not its style or length.
+SPLIT = "\n\n=== next commit ===\n\n"
+FACTS = """{file} Judge only what it says, not its style or length.
 
 PASS if the message states every one of these facts, in any words, in the title or the body:
 
 {facts}
 
 FAIL if one of them is missing or cannot be understood from the message."""
-FALSE = """The file is the message of one git commit. These facts about the change are true:
+FALSE = """{file} These facts about the change are true:
 
 {facts}
 
@@ -53,51 +56,62 @@ KNOWN = [
 ]
 
 
-def message_of(command, files):
-    """The message that the last `git commit` or `git merge` in a shell command gives, or None."""
+def messages_of(command, files):
+    """The messages that the `git commit` and `git merge` calls in a shell command give."""
+    for name, _, value in re.findall(r"""(?m)(?:^|[;&]\s*)(\w+)=(["'])(.*?)\2""", command, re.S):
+        command = re.sub(rf"\$(?:{name}\b|\{{{name}\}})", lambda _: value, command)
     starts = [m.start() for m in re.finditer(r"\bgit\b(?: -[cC] \S+)* (?:commit|merge)\b", command)]
-    if not starts:
-        return None
-    text = command[starts[-1]:]
+    return [m for start, end in zip(starts, [*starts[1:], len(command)]) if (m := one_message(command[start:end], files))]
+
+
+def one_message(text, files):
     here = re.search(r"<<-?\s*['\"]?(\w+)['\"]?[^\n]*\n(.*?)\n\s*\1\b", text, re.S)
     if here and re.search(r"(-F\s*-|--file[= ]-|\$\(cat)\s*$", text[:here.start()]):
         return here[2].strip()
+    string = re.search(r"<<<\s*(['\"])(.*?)\1", text, re.S)
+    if string:
+        return string[2].strip()
     lexer = shlex.shlex(text, posix=True, punctuation_chars=";&|")
     lexer.whitespace_split = True
     parts, previous = [], ""
-    for token in lexer:
-        if set(token) <= set(";&|"):
-            break
-        if re.fullmatch(r"-\w*m|--message", previous):
-            parts.append(token)
-        elif token.startswith("--message="):
-            parts.append(token.split("=", 1)[1])
-        elif previous in ("-F", "--file"):
-            parts.append(next((body for path, body in files.items() if Path(path).name == Path(token).name), ""))
-        previous = token
-    return "\n\n".join(parts).strip() or None
+    try:
+        for token in lexer:
+            if set(token) <= set(";&|"):
+                break
+            if re.fullmatch(r"-\w*m|--message", previous):
+                parts.append(token)
+            elif token.startswith("--message="):
+                parts.append(token.split("=", 1)[1])
+            elif previous in ("-F", "--file"):
+                parts.append(next((body for path, body in files.items() if Path(path).name == Path(token).name), ""))
+            previous = token
+    except ValueError:  # prose about git commit, not a command
+        return ""
+    return "\n\n".join(parts).strip()
 
 
 def read_run(trace):
-    calls, files = [], {}
+    calls, files, final = [], {}, ""
     for line in Path(trace).read_text(encoding="utf-8").splitlines():
         try:
             event = json.loads(line)
         except ValueError:
             continue
         if event.get("type") == "assistant":
-            calls += [b for b in event["message"].get("content") or [] if isinstance(b, dict) and b.get("type") == "tool_use"]
-    message = guard_at = commit_at = None
+            blocks = [b for b in event["message"].get("content") or [] if isinstance(b, dict)]
+            calls += [b for b in blocks if b.get("type") == "tool_use"]
+            final = next((b["text"] for b in blocks if b.get("type") == "text"), final)
+    messages, guard_at, commit_at = [], None, None
     for n, call in enumerate(calls):
         if call["name"] == "Skill" and "good-commit:guard" in json.dumps(call["input"]) and guard_at is None:
             guard_at = n
         if call["name"] == "Write":
             files[call["input"].get("file_path", "")] = call["input"].get("content", "")
         if call["name"] == "Bash":
-            found = message_of(call["input"].get("command", ""), files)
+            found = messages_of(call["input"].get("command", ""), files)
             if found:
-                message, commit_at = found, n if commit_at is None else commit_at
-    return message, guard_at is not None and (commit_at is None or guard_at < commit_at)
+                messages, commit_at = found, n if commit_at is None else commit_at
+    return messages or messages_of(final, files), guard_at is not None and (commit_at is None or guard_at < commit_at)
 
 
 def measure(message, case):
@@ -113,48 +127,70 @@ def measure(message, case):
     }
 
 
-def judge_case(name, case, message):
-    out = EVALS / "suite" / "judge" / name
-    (out / "graders").mkdir(parents=True)
+def measure_all(messages, case):
+    """The worst value of each measure, when a run makes several commits."""
+    each = [measure(message, case) for message in messages]
+    return {key: (all if key == "refs_last" else max)(m[key] for m in each) for key in each[0]}
+
+
+def key_of(case, text):
+    return hashlib.sha256(f"{case}\n{text}".encode()).hexdigest()[:12]
+
+
+def judge_case(case, text):
+    out = EVALS / "suite" / "judge" / key_of(case, text)
+    (out / "graders").mkdir(parents=True, exist_ok=True)
     facts = "\n".join(f"- {fact}" for fact in CASES[case]["keep"])
+    kind = ("The file holds the messages of several git commits that were made together. Take them as one text."
+            if SPLIT in text else "The file is the message of one git commit.")
     files = {
-        "message.txt": message + "\n",
+        "message.txt": text + "\n",
         "fixture.sh": 'cp "$(dirname "${BASH_SOURCE[0]}")/message.txt" MESSAGE.txt\n',
-        "case.yaml": f'schema_version: "1.1"\nname: judge.{name}\ncontext:\n  scaffold_script: fixture.sh\n',
-        "prompt.md": f'---\nname: judge.{name}\nplugins: ["../../../empty-plugin"]\nmax_turns: 2\ntimeout_seconds: 120\nallowed_tools: [Read]\n---\n\nReply with the one word "ready". Use no tools.\n',
+        "case.yaml": f'schema_version: "1.1"\nname: judge.{out.name}\ncontext:\n  scaffold_script: fixture.sh\n',
+        "prompt.md": f'---\nname: judge.{out.name}\nplugins: ["../../../empty-plugin"]\nmax_turns: 2\ntimeout_seconds: 120\nallowed_tools: [Read]\n---\n\nReply with the one word "ready". Use no tools.\n',
     }
-    for grader, text in (("facts-kept", FACTS), ("nothing-false", FALSE)):
+    for grader, template in (("facts-kept", FACTS), ("nothing-false", FALSE)):
         files[f"graders/{grader}.md"] = ("---\ntype: llm\nfocus: { source: file, path: MESSAGE.txt }\n---\n"
-                                         + text.format(facts=facts, prompt=CASES[case]["prompt"]) + "\n")
+                                         + template.format(file=kind, facts=facts, prompt=CASES[case]["prompt"]) + "\n")
     for path, content in files.items():
         (out / path).write_text(content, encoding="utf-8", newline="\n")
 
 
-def collect(out, results):
+def verdicts(paths):
+    out = {}
+    for path in paths:
+        for result in json.loads(Path(path).read_text(encoding="utf-8"))["cases"]:
+            votes = {g["name"]: g["passed"] for g in result["arms"]["with"][0]["graders"]}
+            out[result["name"].split(".")[1]] = votes["facts-kept"], votes["nothing-false"]
+    return out
+
+
+def collect(out, results, judged, known):
     (out / "traces").mkdir(parents=True, exist_ok=True)
-    runs = []
+    runs, not_started = [], 0
     for path in results:
         for result in json.loads(Path(path).read_text(encoding="utf-8"))["cases"]:
-            _, case, arm = result["name"].rsplit(".", 2) if result["name"].count(".") > 1 else ("", *result["name"].split("."))
+            case, arm = result["name"].split(".")[-2:]
             for run in result["arms"]["with"]:
+                if not run["tracePath"]:  # refused before the agent started
+                    not_started += 1
+                    continue
                 n = sum(r["case"] == case and r["arm"] == arm for r in runs)
                 trace = out / "traces" / f"{case}.{arm}-{n}.jsonl"
                 if not trace.exists():
                     shutil.copyfile(run["tracePath"], trace)
-                message, loaded = read_run(trace)
-                runs.append({"case": case, "arm": arm, "n": n, "cost": run["costUsd"], "error": run["error"], "guard_loaded": loaded,
-                             "message": message, **(measure(message, case) if message else {})})
+                messages, loaded = read_run(trace)
+                runs.append({"case": case, "arm": arm, "n": n, "cost": run["costUsd"], "guard_loaded": loaded, "commits": len(messages),
+                             "message": SPLIT.join(messages), **(measure_all(messages, case) if messages else {})})
+    (out / "messages.json").write_text(json.dumps(runs, indent=1, ensure_ascii=False), encoding="utf-8")
     shutil.rmtree(EVALS / "suite" / "judge", ignore_errors=True)
-    items = [("run", n, r["case"], r["message"]) for n, r in enumerate(runs) if r["message"]]
-    items += [("known", n, case, message) for n, (case, message, *_) in enumerate(KNOWN)]
-    random.Random(7).shuffle(items)
-    names = {}
-    for number, (kind, n, case, message) in enumerate(items):
-        name = f"m{number:03d}"
-        judge_case(name, case, message)
-        names[name] = [kind, n]
-    (out / "messages.json").write_text(json.dumps({"runs": runs, "names": names}, indent=1, ensure_ascii=False), encoding="utf-8")
-    print(f"{len(runs)} runs, {sum(not r['message'] for r in runs)} without a message; judge suite: {len(items)} cases")
+    done = verdicts(judged)
+    items = {(r["case"], r["message"]) for r in runs if r["message"]} | {(case, message) for case, message, *_ in KNOWN if known}
+    items = [item for item in items if key_of(*item) not in done]
+    for item in items:
+        judge_case(*item)
+    print(f"{len(runs)} runs, {sum(not r['message'] for r in runs)} without a message, {not_started} never started, "
+          f"{sum(r['commits'] > 1 for r in runs)} with several commits; to judge: {len(items)}")
 
 
 def good(run):
@@ -165,17 +201,13 @@ def good(run):
 
 
 def report(out, judged):
-    data = json.loads((out / "messages.json").read_text(encoding="utf-8"))
-    runs, wrong = data["runs"], []
-    for result in json.loads(Path(judged).read_text(encoding="utf-8"))["cases"]:
-        kind, n = data["names"][result["name"].split(".")[1]]
-        votes = {g["name"]: g["passed"] for g in result["arms"]["with"][0]["graders"]}
-        verdict = votes["facts-kept"], votes["nothing-false"]
-        if kind == "run":
-            runs[n]["facts"], runs[n]["true"] = verdict
-        elif verdict != KNOWN[n][2:]:
-            wrong.append(f"{KNOWN[n][0]}: expected {KNOWN[n][2:]}, judge says {verdict}")
-    print(f"judge on {len(KNOWN)} messages with a known verdict: {len(KNOWN) - len(wrong)} as expected", *wrong, sep="\n  ")
+    runs, verdict = json.loads((out / "messages.json").read_text(encoding="utf-8")), verdicts(judged)
+    for run in runs:
+        if run["message"]:
+            run["facts"], run["true"] = verdict[key_of(run["case"], run["message"])]
+    known = [(case, expected, verdict[key_of(case, message)]) for case, message, *expected in KNOWN if key_of(case, message) in verdict]
+    if known:
+        print(f"judge on {len(known)} messages with a known verdict: {sum(tuple(e) == v for _, e, v in known)} as expected")
     print(f"{'case':20} {'arm':5}  good  title  words  facts  true  ref in title  refs last  guard loaded")
     arms = sorted({r["arm"] for r in runs}, key=["none", "line", "guard"].index)
     for case in [*CASES, "all"]:
@@ -197,4 +229,10 @@ def report(out, judged):
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     command, out, *rest = sys.argv[1:]
-    collect(Path(out), rest) if command == "collect" else report(Path(out), rest[0])
+    if command == "collect":
+        known = "--known" in rest
+        rest = [arg for arg in rest if arg != "--known"]
+        split = rest.index("--judged") if "--judged" in rest else len(rest)
+        collect(Path(out), rest[:split], rest[split + 1:], known)
+    else:
+        report(Path(out), rest)

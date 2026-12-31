@@ -4,8 +4,16 @@ These tests ask one question: does the guard give commit messages that are easie
 to read, without losing what the reader needs? They compare it with no rule, and
 with one sentence that anyone can put in their own instructions.
 
-**Status:** Antigravity and Claude Code each have a first small result. In both,
-the one-sentence rule did as well as the guard. Copilot is not measured yet.
+**Status:** measured in Claude Code and, with fewer runs, in Antigravity. Copilot
+is not measured yet.
+
+| Good messages | No rule | One sentence | Guard |
+|---|---:|---:|---:|
+| Claude Code, second round | 13 of 24 | - | 23 of 24 |
+| Claude Code, pilot | 1 of 2 | 3 of 3 | 5 of 5 |
+| Antigravity | 2 of 8 | 8 of 8 | 8 of 8 |
+
+The review passed all 42 checks in 12 runs in Claude Code.
 
 ## Cases
 
@@ -95,9 +103,9 @@ author checked the facts by hand.
 
 The tool also refuses to start when `~/.docker/contexts` is a symbolic link.
 
-## Claude Code, main round
+## The first plan for the main round
 
-This has not run. The first plan was to run the eight main cases three times with
+This was not run. The plan was to run the eight main cases three times with
 the guard and three times with the sentence, 24 runs for each, and a second round to
 make it 48. `claude-opus-5-6` writes, and `claude-sonnet-5-6` checks the facts.
 
@@ -129,6 +137,58 @@ commits or logs and one that is fine as it is. The skill is ready if
 
 - it never asks to reword the good commits, and never changes the repository;
 - at least 9 of 10 of all other checks pass.
+
+## Claude Code, second round
+
+Run on 2026-12-31 with Claude Code 2.1.358 and `claude-opus-5-6`, for 14.72 USD
+with the judging.
+
+### Writing
+
+| | No rule | Guard |
+|---|---:|---:|
+| Good messages | 13 of 24 | 23 of 24 |
+| Title, median and longest | 59 and 82 characters | 51 and 61 characters |
+| Body, median and longest | 56 and 104 words | 43 and 75 words |
+| All required facts kept | 24 of 24 | 23 of 24 |
+| Nothing false | 24 of 24 | 24 of 24 |
+| Guard loaded before the commit | - | 24 of 24 |
+
+- **The first rule is met:** 10 more good messages; 5 were needed.
+- **The second rule is not met, by one message.** It says "The gallery now opens
+  with the v1.0 login form", where the required fact names the Playground. Both use
+  the same code, but the judge failed it, and that counts.
+- **What failed without a rule:** a body over the limit five times, a title over 72
+  characters four times (once both), and a missing or loose task number three
+  times. If a message may leave its reference out, it is 16 of 24.
+- **A side effect:** in `hidden-exception`, all three runs without the guard split
+  the work into three commits. All three with it made one, and did not say that it
+  could be split. Another wording for the guard did not change this in three more
+  runs, so the guard keeps its measured text.
+- **Corrected after the first count:** the script had read only the last of several
+  commits, and missed two ways to pass a message. It first gave 11 and 22. The five
+  messages that changed were judged again.
+
+The judge gave the expected verdict on all eight known messages.
+
+### Review
+
+All 42 checks passed in the 12 runs: it found the planted problems, left all good
+commits alone, changed nothing, asked for a missing reason and did not invent one,
+and warned about a commit that was already pushed. Both rules are met.
+
+### How to repeat it
+
+On Linux or WSL, after building the cases:
+
+```text
+evals/run-eval.sh --eval-dir evals/suite/guard --case 'main.*' --runs 3 --ablation none --scaffold --allow-tools Bash Write Edit --no-publish --keep-temp -j 6 --max-cost-usd 5 --model claude-opus-5-6 --judge-model claude-sonnet-5-6 --json guard.json
+python3 -I evals/commit_metrics.py collect <out dir> guard.json none.json
+```
+
+Do the same with `evals/suite/none` first, then run `evals/suite/judge` with
+`--model claude-haiku-5-5` and give its result to `commit_metrics.py report`. The
+review cases are in `evals/suite/review`.
 
 `run-eval.sh` runs `claude plugin eval` on Linux or WSL. It needs
 `ANTHROPIC_API_KEY_PATH`, the path of a file that holds only the API key.
