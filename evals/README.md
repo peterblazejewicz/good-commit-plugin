@@ -5,7 +5,7 @@ to read, without losing what the reader needs? They compare it with no rule, and
 with one sentence that anyone can put in their own instructions.
 
 **Status:** measured in Claude Code and, with fewer runs, in Antigravity. Copilot
-is not measured yet.
+had a short test, without a comparison.
 
 | Good messages | No rule | One sentence | Guard |
 |---|---:|---:|---:|
@@ -177,7 +177,7 @@ All 42 checks passed in the 12 runs: it found the planted problems, left all goo
 commits alone, changed nothing, asked for a missing reason and did not invent one,
 and warned about a commit that was already pushed. Both rules are met.
 
-### How to repeat it
+### How to repeat the Claude Code round
 
 On Linux or WSL, after building the cases:
 
@@ -192,3 +192,22 @@ review cases are in `evals/suite/review`.
 
 `run-eval.sh` runs `claude plugin eval` on Linux or WSL. It needs
 `ANTHROPIC_API_KEY_PATH`, the path of a file that holds only the API key.
+
+## GitHub Copilot CLI, short test
+
+On 2026-12-31, with Copilot CLI 1.0.129 and its default model, `mai-code-2-flash`.
+The plugin was installed from a local marketplace in an empty configuration. Two
+cases, `removed-properties` and `plan-step`, ran twice with the `AGENTS.md` line from
+the README and twice without it. There were no runs without the plugin.
+
+- **The guard loaded before the commit in all eight runs,** also without the line.
+  A plugin that is installed from GitHub may behave differently, so the README keeps
+  the line.
+- **Titles and references were right:** 37 to 45 characters, no reference in a title.
+- **Facts were often missing:** 3 of 8 messages were good. One left out the breaking
+  change. The four for `plan-step` did not say that skipped contacts are counted.
+  The author checked this by hand.
+- Two more runs got no answer from the model after 17 seconds, and were repeated.
+- **One review,** of the case `mixed`: it reworded both faulty commits, but also the
+  good one. In one new message it named a type where the property to use belongs. It
+  changed nothing by itself.
