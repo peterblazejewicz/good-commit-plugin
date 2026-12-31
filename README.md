@@ -14,9 +14,9 @@ and Antigravity works on that in two ways:
   itself.
 
 **Status:** not released yet. In a first small test with Antigravity, 8 of 8
-messages were good with the plugin and 2 of 8 without it. In a pilot with Claude
-Code, one sentence of instructions did as well as the plugin. Copilot is not
-measured yet. See [evals/README.md](evals/README.md) for what "good" means
+messages were good with the guard and 2 of 8 without any rule. One sentence of
+instructions did as well as the guard there, and also in a pilot with Claude Code.
+Copilot is not measured yet. See [evals/README.md](evals/README.md) for what "good" means
 and for the limits of these tests.
 
 ## What it asks for

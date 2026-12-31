@@ -5,8 +5,8 @@ to read, without losing what the reader needs? The one-sentence rule that anyone
 can put in their own instructions is the real competitor, so the guard has to beat
 that too.
 
-**Status:** Antigravity and Claude Code each have a first small result. In Claude
-Code the one-sentence rule did as well as the guard. Copilot is not measured yet.
+**Status:** Antigravity and Claude Code each have a first small result. In both,
+the one-sentence rule did as well as the guard. Copilot is not measured yet.
 
 ## Cases
 
@@ -35,18 +35,22 @@ Fixed before the runs:
 
 ## Antigravity, first result
 
-Four cases, two runs each with the plugin and two without, 16 in total
-(2026-12-31, `agy` 1.6.6, its default model):
+Four cases, each run twice in three groups, 24 runs in total (2026-12-31, `agy`
+1.6.6, its default model). The sentence is `line` in `cases.toml`:
 
-| | Without the plugin | With the plugin |
-|---|---:|---:|
-| Good messages | 2 of 8 | 8 of 8 |
-| Title, median and longest | 62.5 and 76 characters | 51 and 55 characters |
-| Body, median and longest | 63.5 and 115 words | 27.5 and 54 words |
-| Required facts kept | 8 of 8 | 8 of 8 |
-| Guard read before the commit | - | 8 of 8 |
+| | No rule | One sentence | Guard |
+|---|---:|---:|---:|
+| Good messages | 2 of 8 | 8 of 8 | 8 of 8 |
+| Title, median and longest | 62.5 and 76 characters | 63 and 69 characters | 51 and 55 characters |
+| Body, median and longest | 63.5 and 115 words | 31 and 41 words | 27.5 and 54 words |
+| Required facts kept | 8 of 8 | 8 of 8 | 8 of 8 |
+| Guard read before the commit | - | - | 8 of 8 |
 
-Of the six messages that failed, three had a body over the limit, one had a title
+**The guard was not better than the sentence** by the rules above. Its titles were
+shorter. Without it, titles more often listed several changes, such as `update
+playground heading, default, and hash handling`; the rules do not count that.
+
+Of the six messages that failed without a rule, three had a body over the limit, one had a title
 over 72 characters, one had the task number in the title, and one had it at the
 end of a sentence and not on a line of its own.
 
@@ -55,13 +59,14 @@ What this does not show:
 - It is a small test: four cases, three of them from one project.
 - The author of the guard checked the facts by hand and knew which messages came
   from which side.
-- Other plugins were installed in both groups. One has its own commit rules, with
-  type prefixes. All eight runs without the guard read it, and six of the eight
-  with it.
-- The one-sentence rule was not tested here.
+- Other plugins were installed in all groups. One has its own commit rules, with
+  type prefixes. All 16 runs without the guard read it, and six of the eight with
+  it.
+- Only one title was over 72 characters, even without a rule. Agents in long, real
+  sessions write worse ones, so the cases may be too easy.
 
-Each run was a fresh copy of the case, with `antigravity/` copied to
-`.agents/plugins/good-commit/` for the runs with the plugin:
+Each run was a fresh copy of the case. For the guard, `antigravity/` was copied to
+`.agents/plugins/good-commit/`; the sentence was put in an `AGENTS.md`:
 
 ```text
 agy -p "<the case's prompt>" --output-format stream-json --sandbox --mode accept-edits
