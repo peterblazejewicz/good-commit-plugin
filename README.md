@@ -14,9 +14,10 @@ and Antigravity works on that in two ways:
   itself.
 
 **Status:** not released yet. In a first small test with Antigravity, 8 of 8
-messages were good with the plugin and 2 of 8 without it. Claude Code and Copilot
-are not measured yet. See [evals/README.md](evals/README.md) for what "good" means
-and for the limits of that test.
+messages were good with the plugin and 2 of 8 without it. In a pilot with Claude
+Code, one sentence of instructions did as well as the plugin. Copilot is not
+measured yet. See [evals/README.md](evals/README.md) for what "good" means
+and for the limits of these tests.
 
 ## What it asks for
 
@@ -35,8 +36,8 @@ What you ask for in the chat, and a written rule in your repository, always win.
 ## Use
 
 - **The guard** is meant to load by itself when the agent is about to commit or
-  drafts a message. In Antigravity it did in all 8 test runs. This is not tested
-  yet in Claude Code and Copilot.
+  drafts a message. It did in all 8 test runs in Antigravity and all 5 in Claude
+  Code. This is not tested yet in Copilot.
 - **`/good-commit:review`** reviews the commits that are not pushed yet.
   `/good-commit:review main..HEAD` reviews a range. For each commit that needs it,
   you get a complete new message and the way to apply it. You can then ask the

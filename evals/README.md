@@ -5,8 +5,8 @@ to read, without losing what the reader needs? The one-sentence rule that anyone
 can put in their own instructions is the real competitor, so the guard has to beat
 that too.
 
-**Status:** Antigravity has a first small result. Claude Code and Copilot are not
-measured yet.
+**Status:** Antigravity and Claude Code each have a first small result. In Claude
+Code the one-sentence rule did as well as the guard. Copilot is not measured yet.
 
 ## Cases
 
@@ -67,12 +67,36 @@ Each run was a fresh copy of the case, with `antigravity/` copied to
 agy -p "<the case's prompt>" --output-format stream-json --sandbox --mode accept-edits
 ```
 
-## Claude Code, planned
+## Claude Code, pilot
 
-Three groups: the guard, one sentence (`line` in `cases.toml`), and no rule. A
-short pilot comes first, to see whether the guard loads at the end of a task and
-what a run costs. Then the eight main cases run three times with the guard and
-three times with the sentence, 24 runs for each, and a second round makes it 48.
+Ten runs on 2026-12-31 with Claude Code 2.1.358 and `claude-opus-5-6`, 1.69 USD:
+
+| | No rule | One sentence | Guard |
+|---|---:|---:|---:|
+| Good messages | 1 of 2 | 3 of 3 | 5 of 5 |
+| Titles | 63 and 70 characters | 57 to 63 characters | 40 to 55 characters |
+| Bodies | 54 and 91 words | 21 to 56 words | 30 to 58 words |
+
+- **The guard loaded** before the commit in all five runs that had it, also at the
+  end of a longer task.
+- **It was not better than the sentence.** The guard's titles were shorter, but
+  both sides passed every time. No group had a title over 72 characters or a
+  reference in the title. The one failure was a body of 91 words.
+- The cases were `fix-then-commit` (guard three times, sentence once), and
+  `removed-properties` and `three-changes` (once in each group).
+
+`claude plugin eval` makes `.git` read-only for the agent, so no run could commit.
+The lengths come from the last `git commit` command in each run's trace, and the
+author checked the facts by hand. The `llm` graders that `build_cases.py` writes
+read `.git/COMMIT_EDITMSG`, which still holds the last setup commit, so their
+grades are wrong. They have to be changed before the next round.
+
+The tool also refuses to start when `~/.docker/contexts` is a symbolic link.
+
+## Claude Code, main round
+
+This has not run. The eight main cases run three times with the guard and three times with the
+sentence (`line` in `cases.toml`), 24 runs for each, and a second round makes it 48.
 `claude-opus-5-6` writes, and `claude-sonnet-5-6` checks the facts.
 
 The decision was fixed before any run:
