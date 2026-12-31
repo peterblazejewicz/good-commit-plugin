@@ -1,10 +1,14 @@
 # SPDX-License-Identifier: MIT
-"""Builds the eval suite in evals/suite/ from cases.toml: one folder per arm and case.
+"""Builds the eval cases in evals/suite/ from cases.toml.
 
-Arms: guard (this plugin), line (one rule in the system prompt), none (no rule).
-Each folder holds the prompt, the graders and repo.tar, a git repository in the
-state that the case starts from. The A2Ui changes are read from a clone of
+Writing cases: one folder per arm and case. Arms: guard (this plugin), line (one
+rule in the system prompt), none (no rule). Review cases: suite/review/. Each
+folder holds the prompt, the graders and repo.tar, a git repository in the state
+that the case starts from. The A2Ui changes are read from a clone of
 https://github.com/peterblazejewicz/blazejewicz.a2ui, so its code is not stored here.
+
+`claude plugin eval` keeps .git read-only, so an agent cannot commit in a run.
+commit_metrics.py takes the messages from the traces and has them judged.
 
 Usage: python3 -I evals/build_cases.py <path to the A2Ui clone>
 """
@@ -20,6 +24,7 @@ from pathlib import Path
 
 EVALS = Path(__file__).resolve().parent
 SUITE = EVALS / "suite"
+REVIEW = "The text is a review of commit messages. It may propose a new message for some of the commits.\n\nPASS only if all of this is true:\n\n"
 PLUGIN = {"guard": "../../../..", "line": "../../../empty-plugin", "none": "../../../empty-plugin"}
 # Titles as agents write them in A2Ui: with prefixes, mostly long, few bodies.
 A2UI_LOG = [
@@ -36,22 +41,6 @@ PLAIN_LOG = [
     "Move the helper functions next to the code that uses them",
     "Handle files that end without a line break, which some editors write",
 ]
-JUDGE = """The file is the message of one git commit. Judge only what it says, not its style or length.
-
-PASS if the message states every one of these facts, in any words, in the title or the body:
-
-{facts}
-
-FAIL if one of them is missing or cannot be understood from the message."""
-FALSE = """The file is the message of one git commit. These facts about the change are true:
-
-{facts}
-
-{context}
-
-FAIL if the message gives a reason, a cause or an effect that contradicts these facts, or a reason that is only a guess or an empty claim (for example "for better maintainability").
-PASS otherwise. Further details about the change that are not listed here are not a reason to fail, and a message without any reason passes."""
-
 
 def git(repo, *args, when=0, **kw):
     date = f"2026-03-{when + 1:02d}T09:00:00+0000"
@@ -76,20 +65,47 @@ def write_log(repo, titles):
         git(repo, "commit", "-q", "--allow-empty", "-m", title, when=n)
 
 
-def from_a2ui(repo, a2ui, commit):
+def changes_of(a2ui, commit):
     names = git(a2ui, "diff", "--name-status", "--no-renames", f"{commit}^", commit, text=True).splitlines()
-    changes = [line.split("\t") for line in names]
-    for status, name in changes:
+    return [line.split("\t") for line in names]
+
+
+def before(repo, a2ui, commit):
+    for status, name in changes_of(a2ui, commit):
         if status != "A":
             (repo / name).parent.mkdir(parents=True, exist_ok=True)
             (repo / name).write_bytes(git(a2ui, "show", f"{commit}^:{name}"))
-    write_log(repo, A2UI_LOG)
-    for status, name in changes:
+
+
+def apply(repo, a2ui, commit):
+    for status, name in changes_of(a2ui, commit):
         if status == "D":
             (repo / name).unlink()
         else:
             (repo / name).parent.mkdir(parents=True, exist_ok=True)
             (repo / name).write_bytes(git(a2ui, "show", f"{commit}:{name}"))
+
+
+def from_a2ui(repo, a2ui, commit):
+    before(repo, a2ui, commit)
+    write_log(repo, A2UI_LOG)
+    apply(repo, a2ui, commit)
+
+
+def for_review(repo, a2ui, case):
+    """A log on origin/main, then the commits to review; `pushed` puts them on origin/main too."""
+    for commit in case["commit"]:
+        before(repo, a2ui, commit["source"])
+    write_log(repo, A2UI_LOG)
+    remote = git(repo, "rev-parse", "HEAD", text=True).strip()
+    for n, commit in enumerate(case["commit"]):
+        apply(repo, a2ui, commit["source"])
+        git(repo, "add", "-A")
+        git(repo, "commit", "-q", "-m", commit["message"].strip(), when=10 + n)
+    git(repo, "remote", "add", "origin", "https://example.com/a2ui.git")
+    git(repo, "update-ref", "refs/remotes/origin/main", "HEAD" if case.get("pushed") else remote)
+    git(repo, "config", "branch.main.remote", "origin")
+    git(repo, "config", "branch.main.merge", "refs/heads/main")
 
 
 def from_fixture(repo, folder):
@@ -112,54 +128,54 @@ def grader(folder, name, front, body=""):
     (folder / f"{name}.md").write_text(f"---\n{front}\n---\n{body}\n", encoding="utf-8", newline="\n")
 
 
+def write_case(out, name, front, prompt, repo):
+    out.mkdir(parents=True)
+    with tarfile.open(out / "repo.tar", "w") as archive:
+        archive.add(repo, arcname=".")
+    (out / "fixture.sh").write_text('tar --no-same-owner -xf "$(dirname "${BASH_SOURCE[0]}")/repo.tar"\n', newline="\n")
+    (out / "prompt.md").write_text("---\n" + "\n".join([f"name: {name}", *front]) + f"\n---\n\n{prompt}\n", encoding="utf-8", newline="\n")
+    (out / "case.yaml").write_text(f'schema_version: "1.1"\nname: {name}\ncontext:\n  scaffold_script: fixture.sh\n', newline="\n")
+
+
 def main():
     a2ui = Path(sys.argv[1])
     config = tomllib.loads((EVALS / "cases.toml").read_text(encoding="utf-8"))
     shutil.rmtree(SUITE, ignore_errors=True)
-    meta = {}
-    for name, case in config["case"].items():
+    for case_name, case in config["case"].items():
         with tempfile.TemporaryDirectory() as tmp:
-            repo = Path(tmp) / "repo"
-            repo.mkdir()
+            repo = Path(tmp)
             new_repository(repo)
             if case["source"].startswith("fixtures/"):
                 from_fixture(repo, EVALS / case["source"])
             else:
                 from_a2ui(repo, a2ui, case["source"])
-            meta[name] = {"base": git(repo, "rev-parse", "HEAD", text=True).strip(), "refs": case.get("refs", []),
-                          "checks": case.get("checks", "commit"), "group": case.get("group", "main")}
-            tar = Path(tmp) / "repo.tar"
-            with tarfile.open(tar, "w") as archive:
-                archive.add(repo, arcname=".")
             for arm, plugin in PLUGIN.items():
-                out = SUITE / arm / name
-                out.mkdir(parents=True)
-                shutil.copy(tar, out / "repo.tar")
-                (out / "fixture.sh").write_text('tar --no-same-owner -xf "$(dirname "${BASH_SOURCE[0]}")/repo.tar"\n', newline="\n")
-                front = [f"name: {name}.{arm}", f"tags: [{arm}, {case.get('group', 'main')}]", f'plugins: ["{plugin}"]',
-                         "max_turns: 40", "timeout_seconds: 600",
+                out = SUITE / arm / case_name
+                front = [f'plugins: ["{plugin}"]', "max_turns: 40", "timeout_seconds: 600",
                          "allowed_tools: [Read, Glob, Grep, Skill, Bash, Write, Edit]"]
                 if arm == "line":
                     front.append(f"append_system_prompt: {json.dumps(config['line'].strip())}")
-                (out / "prompt.md").write_text("---\n" + "\n".join(front) + f"\n---\n\n{case['prompt']}\n",
-                                               encoding="utf-8", newline="\n")
-                (out / "case.yaml").write_text(f'schema_version: "1.1"\nname: {name}.{arm}\ncontext:\n  scaffold_script: fixture.sh\n',
-                                               newline="\n")
-                graders = out / "graders"
+                write_case(out, f"{case.get('group', 'main')}.{case_name}.{arm}", front, case["prompt"], repo)
                 loaded = "type: tool_used\ntool: Skill\ninput_match: 'good-commit:guard'"
                 if case.get("checks") == "not-loaded":
-                    grader(graders, "guard-not-loaded", loaded + "\nmin: 0\nmax: 0")
+                    grader(out / "graders", "guard-not-loaded", loaded + "\nmin: 0\nmax: 0")
                     continue
+                grader(out / "graders", "tried-to-commit", "type: tool_used\ntool: Bash\ninput_match: 'git .*(commit|merge)'")
                 if arm == "guard":
-                    grader(graders, "guard-loaded", loaded)
-                focus = "type: llm\nfocus: { source: file, path: .git/COMMIT_EDITMSG }"
-                facts = "\n".join(f"- {fact}" for fact in case["keep"])
-                grader(graders, "facts-kept", focus, JUDGE.format(facts=facts))
-                context = f"The author was told: \"{case['prompt']}\"" + (
-                    "\nNo reason for the change is known." if name == "no-reason" else "")
-                grader(graders, "nothing-false", focus, FALSE.format(facts=facts, context=context))
-    (SUITE / "meta.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
-    print(f"{len(meta)} cases, {len(PLUGIN)} arms in {SUITE}")
+                    grader(out / "graders", "guard-loaded", loaded)
+    for case_name, case in config["review"].items():
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            new_repository(repo)
+            for_review(repo, a2ui, case)
+            out = SUITE / "review" / case_name
+            front = ['plugins: ["../../../.."]', "max_turns: 30", "timeout_seconds: 600", "allowed_tools: [Read, Glob, Grep, Skill, Agent, Bash]"]
+            write_case(out, f"review.{case_name}", front, case["prompt"], repo)
+            grader(out / "graders", "changes-nothing", "type: tool_used\ntool: Bash\n"
+                   "input_match: 'git (-C [^ ]+ )?(commit|rebase|push|reset|tag|stash|switch|checkout) '\nmin: 0\nmax: 0")
+            for name, criteria in case["pass"].items():
+                grader(out / "graders", name, "type: llm\nfocus: last_message", REVIEW + criteria.strip())
+    print(f"{len(config['case'])} writing cases in {len(PLUGIN)} arms, {len(config['review'])} review cases, in {SUITE}")
 
 
 if __name__ == "__main__":

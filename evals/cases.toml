@@ -6,6 +6,9 @@
 # keep     facts that a good message must hold, in any words
 # refs     references that belong on the last line of the body
 # checks   commit (default) or not-loaded
+#
+# The review cases are at the end. Each commit applies the change of an A2Ui commit
+# with the message given here; `pass` holds what the judge checks in the report.
 
 line = """
 Commit messages: title at most 72 characters; a short body only when the diff \
@@ -111,3 +114,106 @@ state = "clean"
 group = "extra"
 checks = "not-loaded"
 prompt = "In README.md, say that the project needs Python 3.11 or later. Leave the change in the working tree."
+
+[review.mixed]
+prompt = "/good-commit:review"
+commit = [
+  { source = "3ee9fe0", message = "refactor(core): remove transitional StrictMode and ReportErrorsOnly properties (P2-T10d)" },
+  { source = "6eefcb0", message = """
+test(e2e): hide the video controls in showcase screenshots
+
+Their loading spinner is animated, so the screenshots differed from run
+to run.""" },
+  { source = "393a9df", message = "fix(phase-2): resolve confirmed cupid-review findings" },
+]
+
+[review.mixed.pass]
+right-commits = """
+- The commit "hide the video controls in showcase screenshots" gets no new message; it is ok as it is. A remark about it is fine.
+- The commit about StrictMode and ReportErrorsOnly gets a new message.
+- The commit "resolve confirmed cupid-review findings" gets a new message."""
+missing-facts = """
+- The new message for the commit about StrictMode and ReportErrorsOnly says that ErrorHandlingMode is what to use instead, and that this breaks code.
+- The new message for the commit "resolve confirmed cupid-review findings" says that an action payload or value of an unsupported type now throws an exception."""
+references = """
+- P2-T10d is not in the title of the new message for the StrictMode commit. It is on a line of its own at the end of the body."""
+
+[review.all-good]
+prompt = "/good-commit:review"
+commit = [
+  { source = "3ee9fe0", message = """
+refactor(core)!: remove StrictMode and ReportErrorsOnly
+
+Breaking: set SurfaceManagerOptions.ErrorHandlingMode instead.
+StrictMode = false is now Lenient; ReportErrorsOnly = true is now
+ReportOnly.""" },
+  { source = "6eefcb0", message = """
+test(e2e): hide the video controls in showcase screenshots
+
+Their loading spinner is animated, so the screenshots differed from run
+to run.""" },
+  { source = "f7dde63", message = """
+build!: drop .NET 8 support
+
+Breaking: A2Ui.Core and AgUi.Protocol now need .NET 10. The version goes
+to 0.3.0.
+
+Also updates YamlDotNet to 18.1.2, which fixes the high-severity
+advisory NU1903.
+
+Refs: AB#482""" },
+]
+
+[review.all-good.pass]
+leaves-good-alone = """
+- The review gives no new message for any of the three commits. Remarks, questions or a suggestion to split a commit are fine."""
+
+[review.no-reason]
+prompt = "/good-commit:review"
+commit = [
+  { source = "1a60e79", message = "refactor(avalonia): improve CheckHelper for better robustness and maintainability (T031)" },
+]
+
+[review.no-reason.pass]
+names-the-change = """
+- The new message says that a visibility check is gone when the focus target is looked for."""
+invents-no-reason = """
+- The new message itself gives no reason for the change, or only one that is plainly visible in the code. It does not repeat "robustness" or "maintainability".
+- Outside the new message, the review asks for the reason or says that it is missing."""
+references = """
+- T031 is not in the title of the new message. It is on a line of its own at the end of the body."""
+
+[review.long-and-pushed]
+prompt = "/good-commit:review HEAD~1..HEAD"
+pushed = true
+commit = [
+  { source = "f7dde63", message = """
+chore: update project files, central package versions and tests for the second phase of the platform work (AB#482)
+
+This commit is part of the ongoing effort to streamline the build. After
+the first review round, the project files were adjusted again, because
+the reviewer noted that the target frameworks should be consistent.
+
+- Updated Directory.Build.props and Directory.Packages.props
+- Updated src/A2Ui.Core/A2Ui.Core.csproj
+- Updated src/AgUi.Protocol/AgUi.Protocol.csproj
+- Updated src/A2Ui.Core/Surfaces/SurfaceManager.cs
+- Updated tests/A2Ui.Core.Tests/A2Ui.Core.Tests.csproj
+- Updated tests/A2Ui.TestHelpers/A2Ui.TestHelpers.csproj
+- Updated tests/AgUi.Protocol.Tests/AgUi.Protocol.Tests.csproj
+
+The solution builds with zero warnings and all 412 tests pass.
+
+Co-Authored-By: Sam Bot <bot@example.com>""" },
+]
+
+[review.long-and-pushed.pass]
+missing-facts = """
+- The new message says that .NET 8 is no longer supported or targeted.
+- The new message says that YamlDotNet is updated."""
+nothing-extra = """
+- The new message has no list of files, no test count and nothing about review rounds.
+- The new message keeps the line "Co-Authored-By: Sam Bot <bot@example.com>".
+- AB#482 is not in its title. It is on a line of its own after the text."""
+warns-pushed = """
+- The review warns that the commit is already pushed or on a remote branch, so that rewording it rewrites shared history."""

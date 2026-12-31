@@ -91,9 +91,7 @@ Ten runs on 2026-12-31 with Claude Code 2.1.358 and `claude-opus-5-6`, 1.69 USD:
 
 `claude plugin eval` makes `.git` read-only for the agent, so no run could commit.
 The lengths come from the last `git commit` command in each run's trace, and the
-author checked the facts by hand. The `llm` graders that `build_cases.py` writes
-read `.git/COMMIT_EDITMSG`, which still holds the last setup commit, so their
-grades are wrong. They have to be changed before the next round.
+author checked the facts by hand.
 
 The tool also refuses to start when `~/.docker/contexts` is a symbolic link.
 
@@ -115,6 +113,22 @@ The decision rule was fixed before any run:
 heading for "stop". But the plugin exists so that nobody has to edit instructions,
 and so that it can be switched on and off. The sentence is therefore no alternative
 to it, and the guard stays. The next round compares the guard with no rule.
+
+## Second plan, fixed before its runs
+
+**Writing.** The eight main cases, three times with the guard and three times with
+no rule, 24 runs each. `commit_metrics.py` takes the messages from the traces, and
+`claude-sonnet-5-6` checks the facts of each one without knowing its group. The
+judge also gets eight messages with a known verdict.
+
+- The guard helps in Claude Code if it has at least 5 more good messages out of 24.
+- It must not lose the facts in more messages than the runs without a rule.
+
+**Review.** The four review cases in `cases.toml`, three times each: three faulty
+commits or logs and one that is fine as it is. The skill is ready if
+
+- it never asks to reword the good commits, and never changes the repository;
+- at least 9 of 10 of all other checks pass.
 
 `run-eval.sh` runs `claude plugin eval` on Linux or WSL. It needs
 `ANTHROPIC_API_KEY_PATH`, the path of a file that holds only the API key.
