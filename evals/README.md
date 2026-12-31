@@ -1,9 +1,8 @@
 # Evals
 
 These tests ask one question: does the guard give commit messages that are easier
-to read, without losing what the reader needs? The one-sentence rule that anyone
-can put in their own instructions is the real competitor, so the guard has to beat
-that too.
+to read, without losing what the reader needs? They compare it with no rule, and
+with one sentence that anyone can put in their own instructions.
 
 **Status:** Antigravity and Claude Code each have a first small result. In both,
 the one-sentence rule did as well as the guard. Copilot is not measured yet.
@@ -100,17 +99,22 @@ The tool also refuses to start when `~/.docker/contexts` is a symbolic link.
 
 ## Claude Code, main round
 
-This has not run. The eight main cases run three times with the guard and three times with the
-sentence (`line` in `cases.toml`), 24 runs for each, and a second round makes it 48.
-`claude-opus-5-6` writes, and `claude-sonnet-5-6` checks the facts.
+This has not run. The first plan was to run the eight main cases three times with
+the guard and three times with the sentence, 24 runs for each, and a second round to
+make it 48. `claude-opus-5-6` writes, and `claude-sonnet-5-6` checks the facts.
 
-The decision was fixed before any run:
+The decision rule was fixed before any run:
 
 - The guard has at least 10 more good messages out of 48: publish.
 - It has 1 to 9 more: the owner decides.
 - It is not ahead after the first 24, and Antigravity shows no gain: stop.
 - In every case, the guard must not lose more facts than the sentence does, and
   must not give a false reason.
+
+**The owner changed this after the results above.** By the old rule, the guard was
+heading for "stop". But the plugin exists so that nobody has to edit instructions,
+and so that it can be switched on and off. The sentence is therefore no alternative
+to it, and the guard stays. The next round compares the guard with no rule.
 
 `run-eval.sh` runs `claude plugin eval` on Linux or WSL. It needs
 `ANTHROPIC_API_KEY_PATH`, the path of a file that holds only the API key.

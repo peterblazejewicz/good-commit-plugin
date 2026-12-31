@@ -14,10 +14,12 @@ and Antigravity works on that in two ways:
   itself.
 
 **Status:** not released yet. In a first small test with Antigravity, 8 of 8
-messages were good with the guard and 2 of 8 without any rule. One sentence of
-instructions did as well as the guard there, and also in a pilot with Claude Code.
-Copilot is not measured yet. See [evals/README.md](evals/README.md) for what "good" means
-and for the limits of these tests.
+messages were good with the guard and 2 of 8 without any rule. In a pilot with
+Claude Code it was 5 of 5 and 1 of 2. Copilot is not measured yet. A sentence about
+commit messages in your own instructions gave equally good messages, with longer
+titles. The plugin saves you from editing instructions, and you can switch it off.
+See [evals/README.md](evals/README.md) for what "good" means and for the limits of
+these tests.
 
 ## What it asks for
 
