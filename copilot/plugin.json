@@ -1,0 +1,10 @@
+{
+  "name": "good-commit",
+  "version": "0.1.0",
+  "description": "Keeps commit messages readable for people: a short guard skill while an agent writes them, and a review of commits you have not pushed yet, with replacement messages.",
+  "author": {
+    "name": "Piotr Błażejewicz"
+  },
+  "license": "MIT",
+  "homepage": "https://github.com/peterblazejewicz/good-commit-plugin"
+}

@@ -1,0 +1,8 @@
+{
+  "name": "good-commit",
+  "version": "0.1.0",
+  "author": {
+    "name": "Piotr Błażejewicz"
+  },
+  "homepage": "https://github.com/peterblazejewicz/good-commit-plugin"
+}
